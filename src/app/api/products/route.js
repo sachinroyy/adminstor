@@ -109,3 +109,4 @@ export async function GET(request) {
     return createErrorResponse('Failed to fetch products', 500);
   }
 }
+

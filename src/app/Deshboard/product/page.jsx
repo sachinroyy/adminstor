@@ -1,7 +1,7 @@
 
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Button,
   Box,
@@ -22,12 +22,8 @@ import {
   Paper,
   CircularProgress,
   TablePagination,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
-  Fab,
+  Snackbar,
+  Alert,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -52,14 +48,14 @@ export default function AdminPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [open, setOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [productToDelete, setProductToDelete] = useState(null);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   
   const [form, setForm] = useState({
     _id: '',
@@ -113,7 +109,15 @@ export default function AdminPage() {
         if (productsResponse.ok) {
           const productsData = await productsResponse.json();
           if (productsData.success) {
-            setProducts(productsData.data || []);
+            // Ensure we have a valid array with proper IDs
+            const validProducts = Array.isArray(productsData.data) 
+              ? productsData.data 
+              : Array.isArray(productsData.data?.data) 
+                ? productsData.data.data 
+                : [];
+            
+            console.log('Fetched products:', validProducts);
+            setProducts(validProducts);
           }
         } else {
           console.error('Failed to fetch products:', productsResponse.statusText);
@@ -166,15 +170,7 @@ export default function AdminPage() {
     setOpen(true);
   };
 
-  const handleDeleteClick = (product) => {
-    setProductToDelete(product);
-    setDeleteDialogOpen(true);
-  };
 
-  const handleCloseDeleteDialog = () => {
-    setDeleteDialogOpen(false);
-    setProductToDelete(null);
-  };
 
   const handleClose = () => {
     setOpen(false);
@@ -263,40 +259,74 @@ export default function AdminPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!productToDelete) return;
+  const handleDelete = async (id) => {
+    console.log('Deleting product with ID:', id);
     
-    try {
-      const response = await fetch(`/api/products?id=${productToDelete._id}`, {
-        method: 'DELETE',
+    if (!id) {
+      console.error('No product ID provided for deletion');
+      setSnackbar({
+        open: true,
+        message: 'Error: No product ID provided',
+        severity: 'error'
       });
-      
-      const data = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to delete product');
-      }
-      
-      // Refresh the products list
-      const productsResponse = await fetch('/api/products');
-      const productsData = await productsResponse.json();
-      
-      if (productsData.success) {
-        setProducts(productsData.data || []);
-      }
-      
-      alert('Product deleted successfully!');
-      
-    } catch (error) {
-      console.error('Error deleting product:', error);
-      alert(`Error: ${error.message || 'Failed to delete product'}`);
-    } finally {
-      handleCloseDeleteDialog();
+      return;
     }
+
+    if (window.confirm('Are you sure you want to delete this product?')) {
+      try {
+        const res = await fetch(`/api/products/${id}`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        
+        const data = await res.json();
+        
+        if (res.ok && data.success) {
+          // Update the products list by filtering out the deleted product
+          setProducts(prev => prev.filter(product => product._id !== id));
+          
+          setSnackbar({ 
+            open: true, 
+            message: data.message || 'Product deleted successfully!', 
+            severity: 'success',
+          });
+        } else {
+          throw new Error(data.message || 'Failed to delete product');
+        }
+      } catch (error) {
+        console.error('Error deleting product:', error);
+        setSnackbar({ 
+          open: true, 
+          message: error.message || 'Error deleting product', 
+          severity: 'error',
+          autoHideDuration: 6000,
+        });
+      }
+    }
+  };
+
+  const handleCloseSnackbar = () => {
+    setSnackbar(prev => ({ ...prev, open: false }));
   };
 
   return (
     <Box sx={{ p: 3 }}>
+      <Snackbar 
+        open={snackbar.open} 
+        autoHideDuration={6000} 
+        onClose={handleCloseSnackbar}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Alert 
+          onClose={handleCloseSnackbar} 
+          severity={snackbar.severity} 
+          sx={{ width: '100%' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" component="h1">Products</Typography>
         <Button variant="contained" onClick={handleOpen}>
@@ -354,11 +384,36 @@ export default function AdminPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <IconButton onClick={() => handleEdit(product)} color="primary" aria-label="edit">
+                          <IconButton 
+                            onClick={() => handleEdit(product)} 
+                            color="primary" 
+                            aria-label="edit"
+                            sx={{ mr: 1 }}
+                          >
                             <EditIcon />
                           </IconButton>
-                          <IconButton onClick={() => handleDeleteClick(product)} color="error" aria-label="delete">
-                            <DeleteIcon />
+                          <IconButton 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const productId = product._id || product.id;
+                              console.log('Delete clicked for product:', { id: productId, product });
+                              if (productId) {
+                                handleDelete(productId);
+                              } else {
+                                console.error('Product has no ID:', product);
+                                setSnackbar({
+                                  open: true,
+                                  message: 'Error: Could not identify product',
+                                  severity: 'error'
+                                });
+                              }
+                            }} 
+                            color="error" 
+                            aria-label="delete product"
+                            title="Delete product"
+                            disabled={loading}
+                          >
+                            {loading ? <CircularProgress size={24} /> : <DeleteIcon />}
                           </IconButton>
                         </TableCell>
                       </TableRow>
@@ -383,30 +438,12 @@ export default function AdminPage() {
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
           />
+
+          {/* Debug: Print all products JSON for verification */}
+          <pre style={{background:'#eee',padding:8,marginTop:20}}>{JSON.stringify(products, null, 2)}</pre>
         </>
       )}
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onClose={handleCloseDeleteDialog}
-        aria-labelledby="alert-dialog-title"
-        aria-describedby="alert-dialog-description"
-      >
-        <DialogTitle id="alert-dialog-title">
-          Delete Product
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText id="alert-dialog-description">
-            Are you sure you want to delete "{productToDelete?.name}"? This action cannot be undone.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDeleteDialog}>Cancel</Button>
-          <Button onClick={handleDelete} color="error" autoFocus>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+
 
       {/* Add/Edit Product Modal */}
       <Modal open={open} onClose={handleClose}>
