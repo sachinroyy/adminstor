@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 // const allowedOrigins = ['http://localhost:3001' , 'http://localhost:3000']; // Website origin
-const allowedOrigins = ['https://adminstore-seven.vercel.app' , 'https://store-2b74.vercel.app','http://localhost:3001' , 'http://localhost:3000']; // Website origin
+const allowedOrigins = ['https://adminstore-seven.vercel.app' , 'https://store-2b74.vercel.app','http://localhost:3001' , 'http://localhost:3000 ',"https://adminstore-git-vercel-react-se-9572be-sachins-projects-9336089e.vercel.app"]; // Website origin
 
 
 export default function middleware(request) {
@@ -9,7 +9,6 @@ export default function middleware(request) {
   const response = NextResponse.next();
   console.log('Request Origin:', origin);
   console.log('Allowed Origins:', allowedOrigins);
-
   // Always set the header, but only allow credentials for allowed origins
   if (origin && allowedOrigins.includes(origin)) {
     response.headers.set('Access-Control-Allow-Origin', origin);

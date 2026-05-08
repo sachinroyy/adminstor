@@ -249,7 +249,7 @@ const DealsPage = () => {
                 )}
                 
                 <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-                  JPG, PNG or WEBP. Max size: 5MB
+                  JPG, WEBP or WEBP. Max size: 5MB
                 </Typography>
               </Box>
               
